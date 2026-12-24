@@ -3,12 +3,14 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include <fcntl.h>
 
 void gsh_loop(void);
 char * gsh_read_line(void);
 char ** gsh_split_line(char *);
 int gsh_launch(char** args);
 int gsh_execute(char** args);
+int gsh_redirect_output(char** args);
 
 /*
     Function Declarations for builtin shell commands!
@@ -160,6 +162,10 @@ int gsh_launch(char** args){
 
     // this is the child process! Here, we want to run command by user.
     if (pid==0){
+
+        if (gsh_redirect_output(args) == -1){
+            exit(EXIT_FAILURE);
+        }
         // this is what runs the command. if it returns -1, print error message and exit.
         // if execvp doesnt find args[0] in directories in PATH, returns -1
         // if execvp succeeds, the child is replaced by the new program and the rest of the code doesn't run.
@@ -240,3 +246,31 @@ int gsh_execute(char **args) {
     return gsh_launch(args);
 }
 
+// function for output redirection. returns 0 if successful and -1 if failure
+int gsh_redirect_output(char **args){
+    int i;
+    for (i = 0; args[i] != NULL; i++){
+        if (strcmp(args[i], ">") == 0){
+            if (args[i+1] == NULL){
+                fprintf(stderr, "gsh: Expected filename after \">\" (•́ ᴖ •̀) \n");
+                return -1;
+            }
+
+            // remove > and everything after so the initial command doesn't get confused
+            args[i] = NULL;
+            // fd means file descriptor
+            int fd = open(args[i+1], O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            if (fd == -1){
+                perror("open");
+                return -1;
+            }
+
+            if (dup2(fd, STDOUT_FILENO) == -1){
+                perror("dup2");
+                return -1;
+            }
+            close(fd);
+        }
+    }
+    return 0;
+}
